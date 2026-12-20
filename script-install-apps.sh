@@ -66,11 +66,11 @@ echo -e "[mkdir] directory ok... \n"
 # LISTANDO O LINK DOS PACOTES QUE SERÃO BAIXADOS PELO WGET E INSTALADOS PELO DNF
 if [ "$MANAGER" = "dnf" ]; then
     PACKAGES_LINKS=(
-        "https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/code-1.151.1-1797643298.el8.x86_64.rpm"
+        "https://code.visualstudio.com/sha/download?build=stable&os=linux-rpm-x64"
     )
 else
     PACKAGES_LINKS=(
-        "https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/code-1.151.1-1797643246_amd64.deb"
+        "https://code.visualstudio.com/sha/download?build=stable&os=linux-deb-x64"
     )
 fi
 # VERIFICAMOS SE UM DETERMINADO PACOTE JÁ ESTÁ INSTALADO, CASO NÃO ESTEJA ELE SERÁ INSTALADO
@@ -79,12 +79,17 @@ for PACKAGE_LINK in ${PACKAGES_LINKS[@]}; do
 	RPM_PACKAGE="${RPM_PACKAGE%.*}"
 	echo $RPM_PACKAGE
     echo "[wget] downloading package $PACKAGE_LINK..."
-    wget $PACKAGE_LINK -P $DOWNLOAD_DIRECTORY
+    wget --content-disposition $PACKAGE_LINK -P $DOWNLOAD_DIRECTORY
     echo -e "[wget] download completed... \n"
 done
 echo -e "[$MANAGER] installing packages... \n"
-COMMAND="install -y $DOWNLOAD_DIRECTORY/*"
-run_command $MANAGER $COMMAND
+if [ "$MANAGER" = "dnf" ]; then
+    COMMAND="install -y $DOWNLOAD_DIRECTORY/*.rpm"
+    run_command $MANAGER $COMMAND
+else
+    COMMAND="install -y $DOWNLOAD_DIRECTORY/*.deb"
+    run_command $MANAGER $COMMAND
+fi
 echo -e "[$MANAGER] package installed... \n"
 
 

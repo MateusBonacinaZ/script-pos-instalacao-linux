@@ -1,47 +1,97 @@
 #!/bin/bash
 
-#Programa desenvolvido para uso pessoal do criador!!
+# --- FUNÇÕES -----------------------------------------
 
-## YUM/DNF ##
+# FUNÇÃO PARA DETECTAR O GERENCIADOR DE PACOTES
+detect_manager() {
+    if command -v dnf >/dev/null 2>&1; then
+        echo "dnf"
+    elif command -v apt-get >/dev/null 2>&1; then
+        echo "apt"
+    else
+        echo "[error] unknown manager..." >&2
+        return 2
+    fi
+}
 
-## Atualizando os repositórios e pacotes ##
-echo "[YUM/DNF] ATUALIZANDO A LISTA DOS REPOSITÓRIOS..."
-sudo dnf update -y
-echo -e "[YUM/DNF] LISTA DOS REPOSITÓRIOS ATUALIZADA... \n"
 
-echo "[YUM/DNF] ATUALIZANDO OS PACOTES..."
-sudo dnf upgrade -y
-echo -e "[YUM/DNF] PACOTES ATUALIZADOS... \n"
 
-## Listando o nome dos pacotes que serão instalados via YUM/DNF ##
-PACOTES_DNF=(
-	"flatpak"
+# FUNÇÃO PARA GERAR OS COMANDOS DE ACORDO COM O GERENCIADOR DE PACOTES
+run_command() {
+    sudo $MANAGER $COMMAND
+}
+
+
+
+# --- [1] DETECTAR GERENCIADOR -----------------------------------------
+MANAGER=$(detect_manager) || exit 2
+
+
+
+# --- [2] ATUALIZAÇÃO DO SISTEMA ---------------------------------------
+echo "[$MANAGER] updating repository list..."
+COMMAND="update -y"
+run_command $MANAGER $COMMAND
+echo -e "[$MANAGER] repository list updated... \n"
+
+echo "[$MANAGER] upgrading packages..."
+COMMAND="upgrade -y"
+run_command $MANAGER $COMMAND
+echo -e "[$MANAGER] packages upgraded... \n"
+
+
+
+# --- [3] PACOTES DO GERENCIADOR --------------------------------------
+echo "[$MANAGER] installing packages from package manager..."
+PACKAGES_MANAGER=(
+    "flatpak"
 	"wget"
 	"gnome-tweaks"
-	)
-
-## Criando loop na lista de pacotes e verificando se estão instalados, caso não esteja eles serão instalados ##
-for NOME_PACOTE in ${PACOTES_DNF[@]}; do
-	if ! dnf list --installed | grep -q $NOME_PACOTE; then
-		echo "[YUM/DNF] O PACOTE $NOME_PACOTE ESTÁ SENDO INSTALADO..."
-		sudo dnf install $NOME_PACOTE
-		echo -e "[YUM/DNF] PACOTE $NOME_PACOTE JÁ INSTALADO... \n"
-	
-	else
-		echo -e "[YUM/DNF] PACOTE $NOME_PACOTE JÁ INSTALADO... \n"
-	fi
+)
+for PACKAGE_NAME in ${PACKAGES_MANAGER[@]}; do
+    echo "[$MANAGER] installing package $PACKAGE_NAME..."
+    COMMAND="install $PACKAGE_NAME"
+    run_command $MANAGER $COMMAND
+    echo -e "[$MANAGER] package $PACKAGE_NAME installed... \n"
 done
+echo -e "[$MANAGER] packages from package manager installed... \n"
 
 
 
-## FLATPAK ##
+# --- [4] PACOTES DE TERCEIROS -----------------------------------------
+DOWNLOAD_DIRECTORY=$HOME/Downloads/Instaladores
+echo "[mkdir] creating installers directory..."
+mkdir $DOWNLOAD_DIRECTORY
+echo -e "[mkdir] directory ok... \n"
+# LISTANDO O LINK DOS PACOTES QUE SERÃO BAIXADOS PELO WGET E INSTALADOS PELO DNF
+if [ "$MANAGER" = "dnf" ]; then
+    PACKAGES_LINKS=(
+        "https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/code-1.151.1-1797643298.el8.x86_64.rpm"
+    )
+else
+    PACKAGES_LINKS=(
+        "https://vscode.download.prss.microsoft.com/dbazure/download/stable/5333c1dd678257d8b3d71cbd683e0923ad2d3d0d/code-1.151.1-1797643246_amd64.deb"
+    )
+fi
+# VERIFICAMOS SE UM DETERMINADO PACOTE JÁ ESTÁ INSTALADO, CASO NÃO ESTEJA ELE SERÁ INSTALADO
+for PACKAGE_LINK in ${PACKAGES_LINKS[@]}; do
+	RPM_PACKAGE="${PACKAGE_LINK##*/}"
+	RPM_PACKAGE="${RPM_PACKAGE%.*}"
+	echo $RPM_PACKAGE
+    echo "[wget] downloading package $PACKAGE_LINK..."
+    wget $PACKAGE_LINK -P $DOWNLOAD_DIRECTORY
+    echo -e "[wget] download completed... \n"
+done
+echo -e "[$MANAGER] installing packages... \n"
+COMMAND="install -y $DOWNLOAD_DIRECTORY/*"
+run_command $MANAGER $COMMAND
+echo -e "[$MANAGER] package installed... \n"
 
-## Adicionando o flathub (maior repositório flatpak) ao flatpak ##
-flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 
 
-## Listando o nome dos pacotes que serão instalados via flatpak ##
-PACOTES_FLATPAK=(
+# --- [5] PACOTES FLATPAK ----------------------------------------------
+echo "[flatpak] installing packages from flatpak..."
+PACKAGES_FLATPAK=(
 	"com.spotify.Client"
 	"org.gimp.GIMP"
 	"com.rafaelmardojai.Blanket"
@@ -49,52 +99,12 @@ PACOTES_FLATPAK=(
 	"org.videolan.VLC"
 	"com.jetbrains.PyCharm-Community"
 	"com.google.Chrome"
-	)
-
-## Criando loop na lista de pacotes e verificando se estão instalados, caso não esteja eles serão instalados ##
-for NOME_PACOTE in ${PACOTES_FLATPAK[@]}; do
-	if ! flatpak list | grep -q $NOME_PACOTE; then
-		echo "[FLATPAK] O PACOTE $NOME_PACOTE ESTÁ SENDO INSTALADO..."
-		sudo flatpak install flathub $NOME_PACOTE -y
-		echo -e "[FLATPAK] PACOTE $NOME_PACOTE JÁ INSTALADO... \n"
-	
-	else
-		echo -e "[FLATPAK] PACOTE $NOME_PACOTE JÁ INSTALADO... \n"
-	fi
+)
+for PACKAGE_NAME in ${PACKAGES_FLATPAK[@]}; do
+    echo "[flatpak] installing package $PACKAGE_NAME..."
+    sudo flatpak install -y flathub $PACKAGE_NAME
+    echo -e "[flatpak] package $PACKAGE_NAME installed... \n"
 done
+echo -e "[flatpak] packages from flatpak installed... \n"
 
-
-
-## SOFTWARES PROPRIETÁRIOS ##
-
-#Configurando WGET
-DIRETORIO_DOWNLOAD="/home/$(whoami)/Downloads/Instaladores"
-
-echo "[MKDIR] CRIANDO DIRETÓRIO DE SALVAMENTO DOS INSTALADORES..."
-mkdir $DIRETORIO_DOWNLOAD
-echo -e "[MKDIR] DIRETÓRIO OK... \n"
-
-
-## Listando o link dos pacotes que serão baixados pelo wget e instalados pelo rpm ##
-LINKS_PACOTES=(
-	"https://vscode.download.prss.microsoft.com/dbazure/download/stable/dc96b837cf6bb4af9cd736aa3af08cf8279f7685/code-1.89.1-1715060595.el8.x86_64.rpm"
-	)
-
-## Verificamos se um determinado pacote já está instalado, caso não esteja ele será instalado ##
-for LINK_PACOTE in ${LINKS_PACOTES[@]}; do
-	RPM_PACOTE="${LINK_PACOTE##*/}"
-	RPM_PACOTE="${RPM_PACOTE%.*}"
-	echo $RPM_PACOTE
-	if ! rpm -qa | grep -q $RPM_PACOTE; then
-		echo "[WGET] FAZENDO O DOWNLOAD DO PACOTE $LINK_PACOTE..."
-		wget $LINK_PACOTE -P $DIRETORIO_DOWNLOAD
-		echo -e "[WGET] DOWNLOAD CONCLUÍDO... \n"
-		echo -e "[RPM] INSTALANDO PACOTE... \n"
-		sudo rpm -i $DIRETORIO_DOWNLOAD/*.rpm
-	else
-		echo "[RPM] PACOTE $RPM_PACOTE JÁ INSTALADO..."
-	fi
-done
-
-
-echo -e "\nPROGRAMA PÓS-INSTALAÇÃO EXECUTADO COM SUCESSO!\n\n"
+echo -e "\npost-installation script executed successfully!\n\n"
